@@ -7,12 +7,12 @@
 ![Licence](https://img.shields.io/badge/licence-Apache_2.0-FB4B87?style=flat-square&labelColor=1B1D24)
 ![Platform](https://img.shields.io/badge/Android-8.0%2B%20%28API%2026%29-A97BFF?style=flat-square&labelColor=1B1D24)
 ![Stack](https://img.shields.io/badge/Kotlin_2.4-Compose-D45EC4?style=flat-square&labelColor=1B1D24)
-![Sources](https://img.shields.io/badge/sources-10-FB4B87?style=flat-square&labelColor=1B1D24)
-![Version](https://img.shields.io/badge/version-0.3.1-A97BFF?style=flat-square&labelColor=1B1D24)
+![Sources](https://img.shields.io/badge/sources-11-FB4B87?style=flat-square&labelColor=1B1D24)
+![Version](https://img.shields.io/badge/version-0.3.2-A97BFF?style=flat-square&labelColor=1B1D24)
 
 </div>
 
-PanelStash is an Android app for reading manhwa. It renders chapters from ten catalogue sources, keeps your place across them, and saves chapters to the device so you can read with no connection at all. There is no account and no server: everything it knows lives on the phone.
+PanelStash is an Android app for reading manhwa. It renders chapters from eleven catalogue sources, keeps your place across them, and saves chapters to the device so you can read with no connection at all. There is no account and no server: everything it knows lives on the phone.
 
 It is built for one hand and a slow connection. Pages arrive sized to the screen, a chapter reopens on the page you left, and a tap moves you forward a screenful.
 
@@ -49,8 +49,8 @@ Library:
 Finding something to read:
 
 - Every source that publishes genres now hands them over, so a manhwa page lists what the title is filed under and recommendations can match on it.
-- Browse by genre on the sources that can filter by one: MangaDex, Flame, Kayn, Asura, Arena and Mgeko.
-- Narrow by status on MangaDex, Flame, Kayn, Nyx, Orion, Vortex, Arena and Mgeko, and by excluded genres on MangaDex, Flame and Mgeko.
+- Browse by genre on the sources that can filter by one: MangaDex, Flame, Kayn, Asura, Arena, Mgeko and King of Shojo.
+- Narrow by status on MangaDex, Flame, Kayn, Nyx, Orion, Vortex, Arena, Mgeko and King of Shojo, and by excluded genres on MangaDex, Flame and Mgeko.
 - Above the Browse grid: a merged top ten, a "More in <genre>" row drawn from the genres you read most, and a "Because you read" row per recent title. The genre row carries a chip that opens Browse filtered to that genre.
 - When two sources carry the same title, the copy with more chapters wins, so a licensed entry with a handful of chapters cannot stand in for a scanlation with hundreds.
 - Chapters a site only links to and cannot serve are left out. Everything a manhwa page lists opens in the reader.
@@ -72,7 +72,7 @@ Look:
 ## Sources
 
 <div align="center">
-  <img src="assets/readme/sources.png" alt="The source picker in 0.3.1" width="740">
+  <img src="assets/readme/sources.png" alt="The source picker in 0.3.2" width="740">
 </div>
 
 - MangaDex: the widest catalogue, and the only site here with a documented API.
@@ -85,10 +85,11 @@ Look:
 - Orion Scans: small catalogue, newest chapters free. Detail, chapters and pages come from its JSON API.
 - Kayn Scans: wide catalogue, though the newest chapters are often coin-locked.
 - Mgeko: large aggregator with plain readers, a broad manhwa catalogue, and genre, excluded-genre and status filters that work.
+- King of Shojo: shoujo and romance scanlation site with a large catalogue, complete chapter lists, and genre and status filters. It sits last in the precedence order.
 
 The list is also the precedence order: when two sources publish the same chapter, the one higher up wins. Browse opens on **All sources**, so the first screen is the whole catalogue rather than one site's slice of it; pick a source when you want only that one.
 
-MangaDex is the only source with a documented API. The other nine are scanlation sites that the app reads through the same endpoints and pages their own front ends use, so their payloads can change without warning. All ten sit behind one interface, so the reader, the library and the downloads do not know which site served a chapter. Browse and search can also run across every source at once.
+MangaDex is the only source with a documented API. The other ten are scanlation sites that the app reads through the same endpoints and pages their own front ends use, so their payloads can change without warning. All eleven sit behind one interface, so the reader, the library and the downloads do not know which site served a chapter. Browse and search can also run across every source at once.
 
 A source declares what it can do, and the filter sheet only offers those controls:
 
@@ -134,12 +135,21 @@ keyPassword=...
 
 Without that file the release build still runs and produces an unsigned APK, so nothing about signing is required to compile the project.
 
-## What 0.3.1 leaves out
+## What 0.3.2 leaves out
 
 - New-chapter notifications and any polling for updates.
 - Accounts, sync, and reading progress shared between devices.
 - Titles without English chapters, and anything that is not manhwa.
 - Genre filtering on Nyx, Vortex and Orion. They publish a title's genres but ignore every filter parameter, so Browse shows no chips for them and their profiles still show the genres.
+
+## What changed in 0.3.2
+
+- King of Shojo is a new source. It has a large shoujo and romance catalogue, full chapter lists, search, browse sorts, genre chips and a status filter. It sits last in the precedence order.
+- Downloads run one chapter at a time for each title. A failed chapter is retried, and if the copy that was queued cannot serve its pages, the same chapter is tried from another source.
+- The Download queue keeps the order you chose, and a title cannot be queued twice.
+- Download groups on the Downloads page can be collapsed and expanded.
+- Vortex Scans and Nyx Scans reader pages now read the page images from the reader HTML. Their old chapter API route answers 403.
+- Numeric HTML entities such as `&#8217;` in titles and chapter names are now decoded.
 
 ## What changed in 0.3.1
 
