@@ -45,6 +45,7 @@ data class DownloadRow(
     val manhwaId: Long,
     val chapterNumber: String,
     val chapterTitle: String?,
+    val sortKey: Double?,
     val manhwaTitle: String,
     val coverUrl: String?,
     val state: String,
@@ -171,6 +172,10 @@ interface ChapterDao {
     @Query("SELECT * FROM chapter WHERE id = :id LIMIT 1")
     suspend fun byId(id: Long): ChapterEntity?
 
+    /** Readable copies of one chapter number from every title, used to rescue a dead download. */
+    @Query("SELECT * FROM chapter WHERE numberText = :numberText AND externalUrl IS NULL AND id != :excludingId")
+    suspend fun byNumber(numberText: String, excludingId: Long): List<ChapterEntity>
+
     /**
      * Every stored chapter of several sources' copies of the same title, as one profile shows
      * them. Collapsing the duplicates is the repository's job, not the query's.
@@ -281,6 +286,20 @@ interface DownloadDao {
     @Query("SELECT * FROM download WHERE chapterId = :chapterId LIMIT 1")
     suspend fun byChapter(chapterId: Long): DownloadEntity?
 
+    /** Queued chapters of a title in reading order, one after another. */
+    @Query(
+        """
+        SELECT d.* FROM download d
+        JOIN chapter c ON c.id = d.chapterId
+        WHERE d.manhwaId = :manhwaId AND d.state = 'QUEUED'
+        ORDER BY CASE WHEN c.sortKey IS NULL THEN 1 ELSE 0 END, c.sortKey ASC, c.numberText ASC
+        """,
+    )
+    suspend fun pendingFor(manhwaId: Long): List<DownloadEntity>
+
+    @Query("SELECT state FROM download WHERE chapterId = :chapterId LIMIT 1")
+    suspend fun stateOf(chapterId: Long): String?
+
     @Query("SELECT * FROM download WHERE chapterId = :chapterId LIMIT 1")
     fun observeByChapter(chapterId: Long): Flow<DownloadEntity?>
 
@@ -303,7 +322,7 @@ interface DownloadDao {
     @Query(
         """
         SELECT d.chapterId AS chapterId, d.manhwaId AS manhwaId, c.numberText AS chapterNumber,
-               c.title AS chapterTitle, m.title AS manhwaTitle, m.coverUrl AS coverUrl,
+               c.title AS chapterTitle, c.sortKey AS sortKey, m.title AS manhwaTitle, m.coverUrl AS coverUrl,
                d.state AS state, d.byteSize AS byteSize, d.localDir AS localDir, d.updatedAt AS updatedAt
         FROM download d
         JOIN chapter c ON c.id = d.chapterId

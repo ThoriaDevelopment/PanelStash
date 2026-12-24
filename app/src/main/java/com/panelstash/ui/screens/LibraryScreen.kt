@@ -29,6 +29,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -247,6 +248,9 @@ private fun DownloadsPage(
     quality: PageQuality,
     onQuality: (PageQuality) -> Unit,
 ) {
+    // Each series can fold away, so a long download list is a short list of titles instead of
+    // hundreds of chapter rows. Stored as ids, and kept across a tab switch.
+    var collapsedIds by rememberSaveable { mutableStateOf(emptyList<Long>()) }
     PageList {
         item(key = "quality") {
             Column {
@@ -273,10 +277,22 @@ private fun DownloadsPage(
             }
         } else {
             groups.forEach { group ->
+                val collapsed = group.manhwaId in collapsedIds
                 item(key = "g-${group.manhwaId}") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .pressable(
+                                onClick = {
+                                    collapsedIds = if (collapsed) {
+                                        collapsedIds - group.manhwaId
+                                    } else {
+                                        collapsedIds + group.manhwaId
+                                    }
+                                },
+                                scaleDown = 0.985f,
+                                label = if (collapsed) "Show chapters" else "Hide chapters",
+                            )
                             .padding(top = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -287,38 +303,52 @@ private fun DownloadsPage(
                             fallback = group.manhwaTitle,
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = group.manhwaTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Palette.Ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = group.manhwaTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Palette.Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Eyebrow(
+                                "${group.chapters.size} chapters · " +
+                                    formatBytes(group.chapters.sumOf { it.byteSize }),
+                                color = Palette.InkSecondary,
+                            )
+                        }
+                        GlyphIcon(
+                            glyph = if (collapsed) Glyph.ChevronRight else Glyph.ChevronDown,
+                            size = 18.dp,
+                            tint = Palette.InkTertiary,
                         )
-                        Eyebrow(formatBytes(group.chapters.sumOf { it.byteSize }))
                     }
                 }
-                items(group.chapters, key = { "d-${it.chapterId}" }) { chapter ->
-                    ListRow(
-                        title = "Chapter ${chapter.number}",
-                        coverUrl = null,
-                        badge = chapter.number.take(4),
-                        subtitle = when (chapter.state) {
-                            DownloadState.COMPLETE -> "Saved offline · ${formatBytes(chapter.byteSize)}"
-                            DownloadState.FAILED -> "Download failed"
-                            else -> "Downloading…"
-                        },
-                        onClick = { vm.openChapter(chapter.chapterId, 0, group.manhwaId) },
-                        trailing = {
-                            IconButton(
-                                glyph = Glyph.Trash,
-                                onClick = { vm.deleteDownload(chapter.chapterId, chapter.number) },
-                                size = 34.dp,
-                                tint = Palette.InkSecondary,
-                                label = "Delete chapter ${chapter.number}",
-                            )
-                        },
-                    )
+                if (!collapsed) {
+                    items(group.chapters, key = { "d-${it.chapterId}" }) { chapter ->
+                        ListRow(
+                            title = "Chapter ${chapter.number}",
+                            coverUrl = null,
+                            badge = chapter.number.take(4),
+                            subtitle = when (chapter.state) {
+                                DownloadState.COMPLETE -> "Saved offline · ${formatBytes(chapter.byteSize)}"
+                                DownloadState.QUEUED -> "Queued"
+                                DownloadState.RUNNING -> "Downloading…"
+                                DownloadState.FAILED -> "Download failed"
+                                else -> "Downloading…"
+                            },
+                            onClick = { vm.openChapter(chapter.chapterId, 0, group.manhwaId) },
+                            trailing = {
+                                IconButton(
+                                    glyph = Glyph.Trash,
+                                    onClick = { vm.deleteDownload(chapter.chapterId, chapter.number) },
+                                    size = 34.dp,
+                                    tint = Palette.InkSecondary,
+                                    label = "Delete chapter ${chapter.number}",
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }

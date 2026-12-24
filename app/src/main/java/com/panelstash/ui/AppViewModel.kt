@@ -152,11 +152,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val downloadGroups: StateFlow<List<DownloadGroup>> = container.downloads.observeAll()
         .map { rows ->
             rows.groupBy { it.manhwaId }.map { (manhwaId, chapters) ->
+                // Rows arrive newest-touched first so the series list stays ordered by recent
+                // activity; inside a series the chapters are in reading order.
+                val ordered = chapters.sortedWith(
+                    compareBy(
+                        { it.sortKey == null },
+                        { it.sortKey ?: 0.0 },
+                        { it.chapterNumber },
+                    ),
+                )
                 DownloadGroup(
                     manhwaId = manhwaId,
-                    manhwaTitle = chapters.first().manhwaTitle,
-                    coverUrl = chapters.first().coverUrl,
-                    chapters = chapters.map {
+                    manhwaTitle = ordered.first().manhwaTitle,
+                    coverUrl = ordered.first().coverUrl,
+                    chapters = ordered.map {
                         DownloadChapter(
                             chapterId = it.chapterId,
                             number = it.chapterNumber,
@@ -1448,14 +1457,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val quality = settings.current.downloadQuality
         askForNotificationsOnce()
         viewModelScope.launch {
-            for (chapter in readable) {
-                container.downloads.markQueued(manhwa.id, chapter.id, quality, metered)
+            // Queue in reading order, whatever order the list was tapped from, and leave
+            // chapters that are already downloaded or queued alone.
+            val ordered = readable.sortedWith(
+                compareBy(
+                    { it.sortKey == null },
+                    { it.sortKey ?: 0.0 },
+                    { it.numberText },
+                ),
+            )
+            val queued = ordered.filter {
+                container.downloads.markQueued(manhwa.id, it.id, quality, metered)
             }
-            container.scheduler.enqueue(manhwa, readable, quality, metered)
-            _message.value = if (readable.size == 1) {
-                "Downloading ${chapterHeading(readable.first().numberText)}"
+            if (queued.isEmpty()) {
+                _message.value = "Already downloaded or queued"
+                return@launch
+            }
+            container.scheduler.enqueue(manhwa, metered)
+            _message.value = if (queued.size == 1) {
+                "Downloading ${chapterHeading(queued.first().numberText)}"
             } else {
-                "Downloading ${readable.size} chapters"
+                "Downloading ${queued.size} chapters"
             }
         }
     }
@@ -1478,7 +1500,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteAllDownloads(manhwaId: Long) {
         viewModelScope.launch {
             for (chapterId in container.downloads.chapterIdsFor(manhwaId)) {
-                container.scheduler.cancel(chapterId)
                 container.reader.invalidate(chapterId)
             }
             container.downloads.deleteAllForManhwa(manhwaId)
@@ -1488,7 +1509,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteDownload(chapterId: Long, number: String? = null) {
         viewModelScope.launch {
-            container.scheduler.cancel(chapterId)
             container.reader.invalidate(chapterId)
             val undoable = container.downloads.delete(chapterId, keepForUndo = true)
             _pendingUndo.value = if (undoable) {

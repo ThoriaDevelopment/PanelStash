@@ -19,6 +19,7 @@ import com.panelstash.source.AsuraScansSource
 import com.panelstash.source.AtHomeReporter
 import com.panelstash.source.FlameComicsSource
 import com.panelstash.source.KaynScansSource
+import com.panelstash.source.KingOfShojoSource
 import com.panelstash.source.LuaComicSource
 import com.panelstash.source.MangaDexSource
 import com.panelstash.source.MgekoSource
@@ -75,6 +76,7 @@ class AppContainer(context: Context) {
             OrionScansSource(apiClient, SourceGate()),
             KaynScansSource(apiClient, SourceGate()),
             MgekoSource(apiClient, SourceGate()),
+            KingOfShojoSource(apiClient, SourceGate()),
         ),
         // Read on every access, so switching a source off takes effect without a restart.
         disabled = { settings.current.disabledSourceIds },

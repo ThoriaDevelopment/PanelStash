@@ -609,6 +609,28 @@ class LibraryRepository(
         return copies.mapNotNull { copy -> manhwaDao.byId(copy.manhwaId)?.let { copy to it } }
     }
 
+    /**
+     * Other stored readable copies of one chapter number of the same title, best first. Used by
+     * the download worker when the copy that was queued cannot serve its pages. Matching by
+     * normalised title works without the in-memory list of linked copies the UI keeps.
+     */
+    suspend fun siblingCopies(
+        title: String,
+        numberText: String,
+        excludingChapterId: Long,
+    ): List<Pair<ChapterEntity, ManhwaEntity>> {
+        val wanted = normaliseTitle(title)
+        val key = numberText.trim()
+        if (wanted.isBlank() || key.isEmpty()) return emptyList()
+        return chapterDao.byNumber(key, excludingChapterId)
+            .mapNotNull { copy ->
+                val manhwa = manhwaDao.byId(copy.manhwaId) ?: return@mapNotNull null
+                if (normaliseTitle(manhwa.title) != wanted) return@mapNotNull null
+                copy to manhwa
+            }
+            .sortedBy { sourceRank(it.first.sourceId) }
+    }
+
     /** True when any copy of the title has something that can actually be read in the app. */
     suspend fun hasReadableChapter(manhwaIds: List<Long>): Boolean =
         chapterDao.listForManhwas(manhwaIds).any { it.externalUrl == null }

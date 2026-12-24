@@ -44,16 +44,24 @@ internal fun aliasList(raw: String?): List<String> = raw.orEmpty()
     .filter { it.isNotEmpty() }
     .distinct()
 
+private val NUMERIC_ENTITY = Regex("""&#(?:[xX]([0-9A-Fa-f]+)|([0-9]+));""")
+
 /** Decodes the entities scan sites put in titles, chapter labels and genre names. */
-internal fun unescapeHtml(text: String): String = text
-    .replace("&quot;", "\"")
-    .replace("&#039;", "'")
-    .replace("&#39;", "'")
-    .replace("&#x27;", "'")
-    .replace("&apos;", "'")
-    .replace("&lt;", "<")
-    .replace("&gt;", ">")
-    .replace("&amp;", "&")
+internal fun unescapeHtml(text: String): String = NUMERIC_ENTITY.replace(
+    text
+        .replace("&quot;", "\"")
+        .replace("&#039;", "'")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&"),
+) { match ->
+    val code = match.groupValues[1].takeIf { it.isNotEmpty() }?.toIntOrNull(16)
+        ?: match.groupValues[2].toIntOrNull()
+    if (code != null && code in 0..0x10FFFF) String(Character.toChars(code)) else match.value
+}
 
 /** A chapter as delivered by a source. */
 data class SourceChapter(
@@ -269,4 +277,38 @@ fun dedupeChapters(chapters: List<SourceChapter>, includeExternal: Boolean = fal
             { it.numberText },
         ),
     )
+}
+
+private val READER_IMAGE_TAG = Regex("""<img\b[^>]*>""", RegexOption.IGNORE_CASE)
+private val TAG_ATTRIBUTE = Regex("""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*"([^"]*)"""")
+private val TAG_ATTRIBUTE_SINGLE = Regex("""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*'([^']*)'"""")
+
+/**
+ * Page images from the reader HTML shared by Vortex Scans and Nyx Scans. Their reader page
+ * renders every page as an `<img>` with the `object-contain` class, while their old
+ * `/api/chapter` route answers 403 ("Open this chapter on the website"). Covers, banners and
+ * related-series cards do not carry that class, so they are left out.
+ */
+internal fun parseReaderHtmlPages(html: String): List<PageImage> {
+    val pages = LinkedHashMap<String, PageImage>()
+    for (tag in READER_IMAGE_TAG.findAll(html)) {
+        val attrs = mutableMapOf<String, String>()
+        TAG_ATTRIBUTE.findAll(tag.value).forEach {
+            attrs[it.groupValues[1].lowercase()] = it.groupValues[2]
+        }
+        TAG_ATTRIBUTE_SINGLE.findAll(tag.value).forEach {
+            attrs.putIfAbsent(it.groupValues[1].lowercase(), it.groupValues[2])
+        }
+        val classes = attrs["class"].orEmpty().split(' ').filter { it.isNotBlank() }
+        if ("object-contain" !in classes) continue
+        val src = unescapeHtml(attrs["src"].orEmpty()).trim()
+        if (src.isEmpty() || src in pages) continue
+        pages[src] = PageImage(
+            index = pages.size,
+            url = src,
+            width = attrs["width"]?.trim()?.toIntOrNull() ?: 0,
+            height = attrs["height"]?.trim()?.toIntOrNull() ?: 0,
+        )
+    }
+    return pages.values.toList()
 }

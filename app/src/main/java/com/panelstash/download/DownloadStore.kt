@@ -51,6 +51,7 @@ class DownloadStore(
 
     /** Marks a chapter as in progress and returns the (clean) directory to write into. */
     suspend fun begin(
+        ownerManhwaId: Long,
         manhwa: ManhwaEntity,
         chapter: ChapterEntity,
         quality: PageQuality,
@@ -62,7 +63,7 @@ class DownloadStore(
         dao.put(
             DownloadEntity(
                 chapterId = chapter.id,
-                manhwaId = manhwa.id,
+                manhwaId = ownerManhwaId,
                 quality = quality.name,
                 meteredAllowed = meteredAllowed,
                 state = DownloadState.RUNNING,
@@ -116,7 +117,13 @@ class DownloadStore(
         )
     }
 
-    suspend fun markQueued(manhwaId: Long, chapterId: Long, quality: PageQuality, meteredAllowed: Boolean) {
+    /**
+     * Places a chapter in the queue. Returns false when it is already downloaded or queued, so
+     * "Download all" does not reset finished chapters or enqueue the same work twice.
+     */
+    suspend fun markQueued(manhwaId: Long, chapterId: Long, quality: PageQuality, meteredAllowed: Boolean): Boolean {
+        val existing = dao.byChapter(chapterId)
+        if (existing != null && existing.state in ACTIVE_STATES) return false
         dao.put(
             DownloadEntity(
                 chapterId = chapterId,
@@ -124,11 +131,18 @@ class DownloadStore(
                 quality = quality.name,
                 meteredAllowed = meteredAllowed,
                 state = DownloadState.QUEUED,
-                localDir = dao.byChapter(chapterId)?.localDir,
+                localDir = existing?.localDir,
                 updatedAt = System.currentTimeMillis(),
             ),
         )
+        return true
     }
+
+    /** The title's chapters waiting for the queue worker, in chapter reading order. */
+    suspend fun pendingFor(manhwaId: Long): List<DownloadEntity> = dao.pendingFor(manhwaId)
+
+    /** Current state of a chapter's download row, or null when the row was deleted. */
+    suspend fun stateOf(chapterId: Long): String? = dao.stateOf(chapterId)
 
     /** Pages of a completed download, ordered. Null means "not downloaded". */
     suspend fun localPages(chapterId: Long): List<File>? = withContext(Dispatchers.IO) {
@@ -231,5 +245,9 @@ class DownloadStore(
             row.localDir?.let { File(it).deleteRecursively() }
         }
         dao.deleteForManhwa(manhwaId)
+    }
+
+    private companion object {
+        val ACTIVE_STATES = setOf(DownloadState.COMPLETE, DownloadState.QUEUED, DownloadState.RUNNING)
     }
 }

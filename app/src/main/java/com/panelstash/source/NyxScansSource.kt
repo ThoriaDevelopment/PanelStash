@@ -99,36 +99,27 @@ class NyxScansSource(
     override suspend fun pages(chapterRemoteId: String, quality: PageQuality): PageSet {
         val parts = chapterRemoteId.split(SEPARATOR)
         if (parts.size != 2) throw SourceError.Unavailable()
-        // This endpoint is the odd one out: both parameters are lower case.
-        val body = request("/api/chapter") {
-            parameter("mangaslug", parts[0])
-            parameter("chapterslug", parts[1])
+        // The page API now answers 403 ("Open this chapter on the website"). The public reader
+        // page still renders every page image, so read them from its HTML instead.
+        val body = request("/series/${parts[0]}/${parts[1]}", base = SITE) {
+            header("Accept", "text/html,application/xhtml+xml")
         }
-        val chapter = decode(NyxChapterResponse.serializer(), body).chapter
-            ?: throw SourceError.Unavailable()
-        if (chapter.isPermanentlyLocked || (chapter.isLocked && !chapter.isAccessible)) {
-            throw SourceError.Unavailable()
-        }
-        val images = chapter.images
-            .sortedBy { it.order }
-            .filter { it.url.isNotBlank() }
-            .mapIndexed { index, image ->
-                PageImage(index = index, url = image.url, width = image.width, height = image.height)
-            }
+        val images = parseReaderHtmlPages(body)
         if (images.isEmpty()) throw SourceError.Unavailable()
         return PageSet(images = images)
     }
 
     private suspend fun request(
         path: String,
+        base: String = BASE,
         configure: HttpRequestBuilder.() -> Unit = {},
     ): String {
         if (gate.isBlocked()) throw SourceError.Banned()
         limiter.acquire()
         val response = try {
-            client.get("$BASE$path") {
+            client.get("$base$path") {
                 configure()
-                header("Referer", "$BASE/")
+                header("Referer", if (base == SITE) "$SITE/" else "$BASE/")
             }
         } catch (error: IOException) {
             throw SourceError.Offline(error)
@@ -161,6 +152,7 @@ class NyxScansSource(
 
     private companion object {
         const val BASE = "https://api.nyxscans.com"
+        const val SITE = "https://nyxscans.com"
         const val SEPARATOR = "|"
 
         /** Long enough to serve a profile's repeated detail reads, short enough to see edits. */

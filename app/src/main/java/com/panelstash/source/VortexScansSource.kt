@@ -98,21 +98,12 @@ class VortexScansSource(
     override suspend fun pages(chapterRemoteId: String, quality: PageQuality): PageSet {
         val parts = chapterRemoteId.split(SEPARATOR)
         if (parts.size != 2) throw SourceError.Unavailable()
-        val body = request("/api/chapter") {
-            parameter("mangaslug", parts[0])
-            // The endpoint spells both parameters in lower case. A camel-cased `chapterSlug`
-            // is answered with HTTP 400, which is why chapters used to open to a blank reader.
-            parameter("chapterslug", parts[1])
+        // The page API now answers 403 ("Open this chapter on the website"). The public reader
+        // page still renders every page image, so read them from its HTML instead.
+        val body = request("/series/${parts[0]}/${parts[1]}") {
+            header("Accept", "text/html,application/xhtml+xml")
         }
-        val chapter = decode(VortexChapterPageResponse.serializer(), body).chapter
-            ?: throw SourceError.Unavailable()
-        if (chapter.isLocked || !chapter.isAccessible) throw SourceError.Unavailable()
-        val images = chapter.images
-            .sortedBy { it.order }
-            .filter { it.url.isNotBlank() }
-            .mapIndexed { index, image ->
-                PageImage(index = index, url = image.url, width = image.width, height = image.height)
-            }
+        val images = parseReaderHtmlPages(body)
         if (images.isEmpty()) throw SourceError.Unavailable()
         return PageSet(images = images)
     }

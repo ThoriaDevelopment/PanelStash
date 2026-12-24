@@ -137,6 +137,8 @@ object Network {
         // Arena Scans and Lua Comic serve their pages from their own CDNs.
         host.endsWith("arenascan.com") -> "https://arenascan.com/"
         host.endsWith("luacomic.org") -> "https://luacomic.org/"
+        // King of Shojo serves chapter pages from cdn.kingofshojo.com.
+        host.endsWith("kingofshojo.com") -> "https://kingofshojo.com/"
         // Mgeko and the numbered image hosts its reader points at. The number has changed
         // before, so any imgsrv host is treated as Mgeko's rather than only the current two.
         host.endsWith("mgeko.cc") -> "https://www.mgeko.cc/"

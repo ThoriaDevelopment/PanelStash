@@ -66,6 +66,24 @@ class VortexMappingTest {
     }
 
     @Test
+    fun `reader HTML supplies page images with dimensions and skips chrome`() {
+        val html = """
+            <img src="https://storage.vortexscans.org/upload/2025/11/06/cover.webp" alt="" class="h-10 w-10 rounded-lg" loading="eager"/>
+            <img src="https://storage.vortexscans.org/a/page-0002.webp" width="800" height="1200" alt="Page 2" class="h-auto w-full object-contain" loading="lazy"/>
+            <img src="https://storage.vortexscans.org/a/page-0001.webp" width="800" height="5000" alt="Page 1" class="h-auto w-full object-contain" loading="eager"/>
+            <img src="https://storage.vortexscans.org/a/page-0001.webp" width="800" height="5000" alt="Page 1" class="h-auto w-full object-contain" loading="eager"/>
+        """.trimIndent()
+
+        val pages = parseReaderHtmlPages(html)
+
+        assertEquals(2, pages.size)
+        assertEquals(listOf(0, 1), pages.map { it.index })
+        assertEquals("https://storage.vortexscans.org/a/page-0002.webp", pages[0].url)
+        assertEquals(800, pages[0].width)
+        assertEquals(1200, pages[0].height)
+    }
+
+    @Test
     fun `coin-locked and early-access chapters are never offered`() {
         val chapters = json.decodeFromString<VortexChaptersResponse>(payload).post!!.chapters
             .mapNotNull { it.toSourceChapter("became-a-medieval-fantasy-wizard") }
